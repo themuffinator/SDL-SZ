@@ -370,7 +370,7 @@ jobs:
               -DCMAKE_INSTALL_LIBDIR=lib \
               -DCMAKE_BUILD_TYPE=${{ matrix.platform.cmake-build-type }}
             if [ "${{ matrix.platform.cpactions-os }}" = "freebsd" ]; then
-              cmake --build build/ --config ${{ matrix.platform.cmake-build-type }} --target SDL3-shared SDL3-static testautomation
+              cmake --build build/ --config ${{ matrix.platform.cmake-build-type }} --target SDL3-shared SDL3-static SDL3-docs testautomation
               cpack --config build/CPackConfig.cmake -C ${{ matrix.platform.cmake-build-type }}
               SDL_TESTS_QUICK=1 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ctest --test-dir build/ -R '^(testautomation|testautomation-no-simd)$' --output-on-failure -j2
             else

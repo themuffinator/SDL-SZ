@@ -46,6 +46,8 @@
 /* Pure Scalar Reference Kernels (Universal Bit-Exact Baseline)              */
 /* ========================================================================= */
 
+#if (defined(SDL_SSE2_INTRINSICS) || defined(SDL_AVX2_INTRINSICS) || defined(SDL_AVX512F_INTRINSICS)) && \
+    (defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86))
 static SDL_INLINE Uint32 simd_rotate_u32_for_offset(Uint32 val, size_t byte_off)
 {
     const size_t shift = (byte_off & 3u) * 8u;
@@ -58,6 +60,7 @@ static SDL_INLINE Uint32 simd_rotate_u32_for_offset(Uint32 val, size_t byte_off)
     return (val >> shift) | (val << (32u - shift));
 #endif
 }
+#endif
 
 static void simd_memset4_scalar(Uint32 *dst, Uint32 val, size_t dwords)
 {

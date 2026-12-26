@@ -238,8 +238,9 @@ static bool SDLCALL TestShaderCompiler(
     (void)userdata;
     size_t sz = 0;
     char *src = (char *)SDL_LoadFile(req->source_path, &sz);
-    if (!src) {
-        SDL_snprintf(err_buf, err_buf_size, "Cannot open %s", req->source_path);
+    if (!src || sz == 0) {
+        SDL_free(src);
+        SDL_snprintf(err_buf, err_buf_size, "Cannot open or empty %s", req->source_path);
         return false;
     }
 
@@ -303,11 +304,26 @@ static bool SDLCALL TestShaderCompiler(
 
 static void WriteTextFile(const char *path, const char *text)
 {
-    SDL_IOStream *io = SDL_IOFromFile(path, "wb");
+    /* Write to a sibling temp file and atomically rename so the background
+     * hot-reload watcher never observes a 0-byte truncated file mid-write.
+     * Retry briefly on Windows where concurrent reader handles can cause
+     * transient sharing violations on MoveFileExW. */
+    char tmp_path[528];
+    SDL_snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", path);
+    SDL_IOStream *io = SDL_IOFromFile(tmp_path, "wb");
     REQUIRE(io != NULL);
     const size_t len = SDL_strlen(text);
     REQUIRE(SDL_WriteIO(io, text, len) == len);
     REQUIRE(SDL_CloseIO(io));
+    bool renamed = false;
+    for (int attempt = 0; attempt < 50; ++attempt) {
+        if (SDL_RenamePath(tmp_path, path)) {
+            renamed = true;
+            break;
+        }
+        SDL_Delay(2);
+    }
+    REQUIRE(renamed);
 }
 
 typedef struct EventLog

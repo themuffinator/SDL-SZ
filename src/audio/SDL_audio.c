@@ -360,7 +360,12 @@ static bool ZombieWaitDevice(SDL_AudioDevice *device)
         if (frame_size > 0 && freq > 0 && device->buffer_size > 0) {
             const Uint64 frames = (Uint64)(device->buffer_size / frame_size);
             const Uint64 delay_ms = (frames * 1000ULL) / (Uint64)freq;
-            SDL_Delay((Uint32)SDL_min(delay_ms, (Uint64)SDL_MAX_UINT32));
+            Uint32 remaining = (Uint32)SDL_min(delay_ms, (Uint64)SDL_MAX_UINT32);
+            while (remaining > 0 && !SDL_GetAtomicInt(&device->shutdown)) {
+                const Uint32 chunk = (remaining > 10u) ? 10u : remaining;
+                SDL_Delay(chunk);
+                remaining -= chunk;
+            }
         }
     }
     return true;

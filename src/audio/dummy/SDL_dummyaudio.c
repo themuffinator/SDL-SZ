@@ -31,8 +31,33 @@
 
 static bool DUMMYAUDIO_WaitDevice(SDL_AudioDevice *device)
 {
-    SDL_Delay(device->hidden->io_delay);
+    Uint32 remaining = device->hidden->io_delay;
+    if (remaining == 0 || SDL_GetAtomicInt(&device->shutdown)) {
+        return true;
+    }
+    if (device->hidden->wait_sem) {
+        while (remaining > 0 && !SDL_GetAtomicInt(&device->shutdown)) {
+            const Sint32 chunk = (remaining > (Uint32)SDL_MAX_SINT32) ? SDL_MAX_SINT32 : (Sint32)remaining;
+            if (SDL_WaitSemaphoreTimeout(device->hidden->wait_sem, chunk)) {
+                break;
+            }
+            remaining -= (Uint32)chunk;
+        }
+    } else {
+        while (remaining > 0 && !SDL_GetAtomicInt(&device->shutdown)) {
+            const Uint32 chunk = (remaining > 10u) ? 10u : remaining;
+            SDL_Delay(chunk);
+            remaining -= chunk;
+        }
+    }
     return true;
+}
+
+static void DUMMYAUDIO_UnblockWaitDevice(SDL_AudioDevice *device)
+{
+    if (device->hidden && device->hidden->wait_sem) {
+        SDL_SignalSemaphore(device->hidden->wait_sem);
+    }
 }
 
 static bool DUMMYAUDIO_OpenDevice(SDL_AudioDevice *device)
@@ -41,6 +66,8 @@ static bool DUMMYAUDIO_OpenDevice(SDL_AudioDevice *device)
     if (!device->hidden) {
         return false;
     }
+
+    device->hidden->wait_sem = SDL_CreateSemaphore(0);
 
     if (!device->recording) {
         device->hidden->mixbuf = (Uint8 *) SDL_malloc(device->buffer_size);
@@ -94,6 +121,7 @@ static void DUMMYAUDIO_CloseDevice(SDL_AudioDevice *device)
             a.timers[$0] = undefined;
         }, device->recording ? 1 : 0);
         #endif
+        SDL_DestroySemaphore(device->hidden->wait_sem);
         SDL_free(device->hidden->mixbuf);
         SDL_free(device->hidden);
         device->hidden = NULL;
@@ -117,6 +145,7 @@ static bool DUMMYAUDIO_Init(SDL_AudioDriverImpl *impl)
     impl->OpenDevice = DUMMYAUDIO_OpenDevice;
     impl->CloseDevice = DUMMYAUDIO_CloseDevice;
     impl->WaitDevice = DUMMYAUDIO_WaitDevice;
+    impl->UnblockWaitDevice = DUMMYAUDIO_UnblockWaitDevice;
     impl->GetDeviceBuf = DUMMYAUDIO_GetDeviceBuf;
     impl->WaitRecordingDevice = DUMMYAUDIO_WaitDevice;
     impl->RecordDevice = DUMMYAUDIO_RecordDevice;
