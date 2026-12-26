@@ -56,7 +56,7 @@ jobs:
             platform: 'windows'
             cache_key: ''
           - name: 'macOS AppleClang'
-            os: 'macos-latest'
+            os: 'macos-15'
             platform: 'macos'
             cache_key: 'gates-regress-macos'
     steps:
@@ -265,7 +265,7 @@ jobs:
     needs: [regression-matrix]
     if: ${{ !cancelled() }}
     timeout-minutes: 120
-    runs-on: 'macos-latest'
+    runs-on: 'macos-15'
     defaults:
       run:
         shell: bash

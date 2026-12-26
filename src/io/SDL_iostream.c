@@ -24,6 +24,7 @@
 #include "../core/windows/SDL_windows.h"
 #else
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -677,22 +678,32 @@ static bool SDLCALL fd_flush(void *userdata, SDL_IOStatus *status)
         result = SDL_fdatasync(iodata->fd);
     } while (result < 0 && errno == EINTR);
 
-    // Pipes, TTYs, sockets, and special files cannot be synced; treat those as a no-op.
-    if (result < 0 && errno != EINVAL
+    if (result < 0) {
+        const int saved_errno = errno;
+        // Pipes, TTYs, sockets, and special files cannot be synced (e.g. macOS F_FULLFSYNC
+        // fails on non-vnode descriptors); treat non-regular/non-block fds as a no-op.
+#if defined(S_ISREG) && defined(S_ISBLK)
+        struct stat st;
+        if (fstat(iodata->fd, &st) == 0 && !S_ISREG(st.st_mode) && !S_ISBLK(st.st_mode)) {
+            return true;
+        }
+#endif
+        if (saved_errno != EINVAL
 #ifdef EROFS
-        && errno != EROFS
+            && saved_errno != EROFS
 #endif
 #ifdef ENOTTY
-        && errno != ENOTTY
+            && saved_errno != ENOTTY
 #endif
 #ifdef ENOTSUP
-        && errno != ENOTSUP
+            && saved_errno != ENOTSUP
 #endif
 #ifdef EOPNOTSUPP
-        && errno != EOPNOTSUPP
+            && saved_errno != EOPNOTSUPP
 #endif
-    ) {
-        return SDL_SetError("Error flushing datastream: %s", strerror(errno));
+        ) {
+            return SDL_SetError("Error flushing datastream: %s", strerror(saved_errno));
+        }
     }
     return true;
 }
